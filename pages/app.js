@@ -43,6 +43,31 @@ try{
   $('source-warning').textContent=data.provenance.warning;
   for(const text of data.limitations){const li=document.createElement('li');li.textContent=text;$('limitations').append(li);}
   $('dataset-source').href=data.provenance.source_url;$('run-id').textContent=data.runId;$('result-hash').textContent=data.sourceResultSha256;
-  for(const strategy of data.strategies){const row=document.createElement('tr');for(const text of [`${strategy.id} · ${strategy.name}`,format(strategy.energy_cost),format(strategy.demand_cost),format(strategy.degradation_cost),format(strategy.total_cost),strategy.id==='O1'?'不可部署诊断':strategy.comparison_valid?'可比较':'不可比']){const cell=document.createElement('td');cell.textContent=text;row.append(cell);}$('strategy-costs').append(row);}
+  const precision=$('precision');
+  function drawCosts(raw){
+    const body=$('strategy-costs');
+    body.replaceChildren();
+    const amount=v=>raw&&Number.isFinite(v)?String(v):format(v);
+    const cents=v=>Number(format(v).replaceAll(',','').replace('.',''));
+    for(const strategy of data.strategies){
+      const row=document.createElement('tr');
+      const bills=strategy.monthly_bills || [];
+      const disabled=bills.length>0&&bills.every(b=>b.demand_status==='disabled_by_contract');
+      const demand=disabled?'示例未计入':amount(strategy.demand_cost);
+      const parts=[strategy.energy_cost,strategy.demand_cost,strategy.degradation_cost];
+      const diff=parts.every(Number.isFinite)&&Number.isFinite(strategy.total_cost)
+        ?format((cents(strategy.total_cost)-parts.reduce((a,v)=>a+cents(v),0))/100):'—';
+      const cells=[strategy.id+' · '+strategy.name,amount(strategy.energy_cost),demand,
+        amount(strategy.degradation_cost),amount(strategy.total_cost),diff,
+        strategy.id==='O1'?'不可部署诊断':strategy.comparison_valid?'可比较':'不可比'];
+      for(const text of cells){const cell=document.createElement('td');cell.textContent=text;row.append(cell);}
+      body.append(row);
+    }
+    precision.setAttribute('aria-pressed',String(raw));
+    precision.textContent=raw?'恢复两位小数':'展开原始精度';
+    $('rounding').hidden=false;
+  }
+  precision.addEventListener('click',()=>drawCosts(precision.getAttribute('aria-pressed')!=='true'));
+  drawCosts(false);
   draw();$('case-content').hidden=false;$('load-status').textContent='';
 }catch(error){$('load-status').textContent=`案例未加载：${error.message}。请通过 README 下载本地版本。`;}

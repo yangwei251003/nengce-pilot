@@ -8,8 +8,8 @@ export function apiPath(path: string): string {
 
 export async function discoverAPI(): Promise<void> {
   const response = await fetch('/api/v3/health');
-  if (response.status === 404) prefix = '/api';
-  else if (!response.ok) throw new Error(`计算服务连接失败（${response.status}）`);
+  prefix = response.status === 404 ? '/api' : '/api/v3';
+  if (response.status !== 404 && !response.ok) throw new Error(`计算服务连接失败（${response.status}）`);
 }
 
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {

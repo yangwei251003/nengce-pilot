@@ -1,7 +1,7 @@
 {
   "archive": "frontend-3.1.1-open.zip",
-  "sha256": "323cf542840634eae6ec5b94e6654c9392d62806eed699d678754abd7454c276",
-  "bytes": 104744,
+  "sha256": "102c04d187db9ed55aa3bbe9ec758f573cd121b6d5d81a9306a290047b9488d5",
+  "bytes": 104677,
   "source": "product/frontend",
   "buildCommand": "npm ci && npm run build; add licenses/javascript/THIRD_PARTY_NOTICES.md as THIRD_PARTY_NOTICES.txt",
   "node": "24.15.0",

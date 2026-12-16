@@ -81,8 +81,8 @@ export default function App() {
     <div className="header-description">单站光储 · 决策工作台</div>
     <div className="header-actions">
     <span className="local-indicator">
-    <i />本机计算</span>
-    <button className={`assistant-launch ${drawer === 'assistant' ? 'is-active' : ''}`} onClick={() => setDrawer('assistant')}>
+    <i />{w.loading ? "正在连接" : w.config ? "本机计算" : "尚未连接"}</span>
+    <button disabled={!w.config || w.loading} className={`assistant-launch ${drawer === 'assistant' ? 'is-active' : ''}`} onClick={() => setDrawer('assistant')}>
     <Icon name="spark" size={17}/>
     <span>证据助手</span>
     </button>
@@ -90,18 +90,18 @@ export default function App() {
     </header>
     <nav className="main-nav" aria-label="主要页面">{navigation.map(item => <button key={item.id} className={w.page === item.id ? 'is-active' : ''} aria-current={w.page === item.id ? 'page' : undefined} onClick={() => w.navigate(item.id)}>
         <Icon name={item.icon} size={16}/>{item.label}</button>)}<span className="nav-spacer"/>
-    <button onClick={() => setDrawer('evidence')}>
+    <button disabled={!w.config || w.loading} onClick={() => setDrawer('evidence')}>
     <Icon name="file" size={16}/>证据与导出</button>
     </nav>
     <main id="main-content" className="workspace" tabIndex={-1}>
       <div className="context-bar">
     <div>
     <span className="context-label">{w.result && w.page !== 'datasets' ? '本次结果' : '参数草稿'}</span>
-    <strong>{displayedDataset?.name || '读取数据目录…'}</strong>{displayedDataset && <Badge>{displayedDataset.public_data === true ? '公开案例' : '本机数据'}</Badge>}<span className="context-period">{displayedConfig?.evaluation.start} → {displayedConfig?.evaluation.end}</span>{displayedConfig?.stress && displayedConfig.stress !== 'none' && <Badge tone="amber">{stressName(displayedConfig.stress)}</Badge>}</div>
+    <strong>{displayedDataset?.name || (w.loading ? '读取数据目录…' : w.config ? '当前没有可用数据' : '数据目录未连接')}</strong>{displayedDataset && <Badge>{displayedDataset.public_data === true ? '公开案例' : '本机数据'}</Badge>}<span className="context-period">{displayedConfig?.evaluation.start} → {displayedConfig?.evaluation.end}</span>{displayedConfig?.stress && displayedConfig.stress !== 'none' && <Badge tone="amber">{stressName(displayedConfig.stress)}</Badge>}</div>
     <Button variant="secondary" disabled={!w.config || w.loadingRun} onClick={() => setDrawer('parameters')}>
     <Icon name="sliders" size={16}/>参数与运行</Button>
     </div>
-      {w.error && <div className="error-row">
+      {w.config && w.error && <div className="error-row">
         <Notice tone="danger">{w.error}</Notice>
         <Button variant="secondary" onClick={w.config ? () => void w.start() : w.retryConnection} disabled={w.working}>{w.config ? '重试当前草稿' : '重新连接'}</Button>
         <button className="icon-button" onClick={() => w.setError('')} aria-label="关闭错误提示">
@@ -125,7 +125,14 @@ export default function App() {
         </div>
         </Notice>}
       {w.loading ? <div className="boot-state" role="status">
-        <span className="spinner"/>正在连接本机服务，读取真实数据与运行记录…</div> : <>
+        <span className="spinner"/>正在连接本机服务，读取真实数据与运行记录…</div> : !w.config ? (
+        <section className="offline-panel" aria-labelledby="offline-title">
+          <h2 id="offline-title">尚未连接计算服务</h2>
+          <p role="alert">{w.error || '数据目录和运行记录暂不可用。'}</p>
+          <p>请先完成项目的本地安装，在项目目录执行 <code>python start.py</code>，再重新连接。连接前不能提交计算。</p>
+          <Button variant="primary" onClick={w.retryConnection}>重新连接</Button>
+        </section>
+      ) : <>
         {w.page === 'workspace' && <Overview result={w.result} config={w.result ? w.run!.config : w.config} dataset={w.result ? w.frozenDataset : w.dataset} focus={focus} onConfigure={() => setDrawer('parameters')} onData={() => w.navigate('datasets')} onEvidence={() => setDrawer('evidence')} onAssistant={() => setDrawer('assistant')} onForecast={() => w.navigate('forecast')} onNotify={w.setToast}/>}
         {w.page === 'datasets' && <DatasetCatalog datasets={w.datasets} selectedId={w.config?.dataset_id} onChoose={dataset => { w.chooseDataset(dataset); setDrawer('parameters'); }} onImported={dataset => { w.imported(dataset); setDrawer('parameters'); }}/>}
         {w.page === 'costs' && <CostAnalysis result={w.result} focus={focus}/>}
