@@ -1,3 +1,4 @@
+import {compareDay,clipNote} from './delta.mjs';
 const $=id=>document.getElementById(id);
 const format=(value,digits=2)=>typeof value==='number'&&Number.isFinite(value)?value.toLocaleString('zh-CN',{maximumFractionDigits:digits,minimumFractionDigits:digits}):'—';
 const unit=(value,name)=>`${format(value)} ${name}`;
@@ -13,21 +14,28 @@ function draw(){
   $('peak-grid').textContent=unit(selected.peak_grid_kw,'kW');
   $('clip-energy').textContent=unit(selected.clip_kwh,'kWh');
   $('comparison').textContent=selected.comparison_valid?'可比较':'不可公平比较';
-  const values=data.points.flatMap(p=>[p.actual_kw,p.forecast_kw,p.strategies[selected.id].grid_kw]).filter(Number.isFinite);
-  const maximum=Math.max(...values)*1.1;
-  const xy=(value,i)=>[50+i/(data.points.length-1)*920,230-value/maximum*200];
-  const NS='http://www.w3.org/2000/svg',svg=$('chart');svg.replaceChildren();
-  const element=(tag,attributes,text)=>{const el=document.createElementNS(NS,tag);for(const [key,value]of Object.entries(attributes))el.setAttribute(key,value);if(text)el.textContent=text;svg.append(el);return el;};
-  for(let i=0;i<5;i++){
-    const y=230-i*50;element('line',{x1:50,x2:970,y1:y,y2:y,stroke:'#e4eaf0','stroke-dasharray':'3 5'});
-    element('text',{x:42,y:y+4,'text-anchor':'end',fill:'#7d8995','font-size':11},format(maximum*i/4,0));
-  }
-  for(const [key,color]of [['actual_kw','#557eaa'],['forecast_kw','#c5a46a'],['grid_kw','#168d91']]){
-    element('polyline',{points:data.points.map((p,i)=>xy(key==='grid_kw'?p.strategies[selected.id].grid_kw:p[key],i).join(',')).join(' '),fill:'none',stroke:color,'stroke-width':key==='grid_kw'?2.8:1.8,'stroke-dasharray':key==='forecast_kw'?'5 4':'0'});
-  }
+  const base=data.strategies.find(s=>s.id===$('base').value);
+  const diff=compareDay(data,selected,base);
   const index=Number($('time').value),point=data.points[index],actual=point.strategies[selected.id];
-  element('line',{x1:xy(0,index)[0],x2:xy(0,index)[0],y1:20,y2:235,stroke:'#526b82','stroke-width':1,'stroke-dasharray':'3 3'});
-  $('timestamp').textContent=point.timestamp;
+  const now=diff.points[index],n=diff.points.length;
+  const signed=v=>(v>=.005?'+':'')+format(Math.abs(v)<.005?0:v);
+  const put=(key,value)=>{$(key).textContent=value};
+  put('line-a',selected.id+' 购电');put('line-b',base.id+' 购电');
+  put('day-energy',signed(diff.energy));put('day-proxy',signed(diff.proxy));put('day-total',signed(diff.total));
+  put('validity',!diff.comparable?'仅作诊断，不可据此选型':base===selected?'相同策略 · 曲线重合':'单日示例 · 未计需量费');
+  if(selected.id==='O1')put('comparison','仅事后诊断');
+  put('timestamp',point.timestamp);
+  $('time').setAttribute('aria-valuetext',point.timestamp);
+  put('delta',`${selected.id} ${unit(now.a.grid_kw,'kW')} − ${base.id} ${unit(now.b.grid_kw,'kW')}　购电差 ${signed(now.kw)} kW`);
+  put('why',`本时段电量费差 ${signed(now.cost)} 示例元，按购电功率差 × ${data.dataset.interval_minutes/60} h × 单价 ${format(point.price)} 示例元/kWh 计算。`);
+  put('causes',`${selected.id} ${clipNote(selected,now.a)}　·　${base.id} ${clipNote(base,now.b)}`);
+  for(const [id,k] of [['peak',diff.peak],['clip',diff.clip],['back',index>0?index-1:null],['forth',index<n-1?index+1:null]]){
+    $(id).disabled=k===null;
+    $(id).onclick=()=>seek(k);
+  }
+  const query=new URLSearchParams({strategy:selected.id,base:base.id,t:String(index)});
+  $('permalink').href='?'+query+'#study';
+  chart(diff,index);
   $('tick-load').textContent=unit(point.actual_kw,'kW');$('tick-grid').textContent=unit(actual.grid_kw,'kW');
   $('tick-soc').textContent=unit(actual.soc_kwh,'kWh');$('tick-actions').textContent=`${format(actual.charge_kw)} / ${format(actual.discharge_kw)} kW`;
 }
@@ -37,7 +45,20 @@ try{
   $('dataset-name').textContent=data.dataset.name;$('period').textContent=`${data.summary.period_start.slice(0,10)} · 历史单日回放`;
   $('interval').textContent=`原生 ${data.dataset.interval_minutes} 分钟 · ${data.points.length} 时段`;
   $('time').max=data.points.length-1;
-  for(const strategy of data.strategies){const option=document.createElement('option');option.value=strategy.id;option.textContent=`${strategy.id} · ${strategy.name}`;$('strategy').append(option);}
+  for(const strategy of data.strategies){const option=document.createElement('option');option.value=strategy.id;option.textContent=`${strategy.id} · ${strategy.name}`;$('strategy').append(option);$('base').append(option.cloneNode(true));}
+  $('base').value='B0';
+  $('base').addEventListener('change',draw);
+  $('swap').onclick=()=>{
+    const previous=$('base').value;
+    $('base').value=$('strategy').value;
+    $('strategy').value=previous;
+    draw();
+  };
+  $('chart').onclick=e=>{
+    const svg=$('chart');
+    const pos=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    seek(Math.round((pos.x-50)/(svg.viewBox.baseVal.width-70)*(data.points.length-1)));
+  };
   $('strategy').value='B2';$('strategy').addEventListener('change',draw);$('time').addEventListener('input',draw);
   $('case-warning').textContent=data.summary.warnings.join(' ');
   $('source-warning').textContent=data.provenance.warning;
@@ -69,5 +90,61 @@ try{
   }
   precision.addEventListener('click',()=>drawCosts(precision.getAttribute('aria-pressed')!=='true'));
   drawCosts(false);
-  draw();$('case-content').hidden=false;$('load-status').textContent='';
+  const query=new URLSearchParams(location.search);
+  for(const name of ['strategy','base']){
+    if(data.strategies.some(s=>s.id===query.get(name)))$(name).value=query.get(name);
+  }
+  const tick=query.get('t');
+  if(tick&&/^\d+$/.test(tick)&&Number(tick)<data.points.length)$('time').value=tick;
+  $('case-content').hidden=false;draw();
+  $('enter-study').hidden=false;
+  const focusStudy=()=>{show('overview');$('study').focus({preventScroll:true});$('study').scrollIntoView()};
+  $('enter-study').onclick=focusStudy;
+  if(location.hash==='#study')focusStudy();
+  new ResizeObserver(()=>chartIfVisible()).observe($('chart'));$('load-status').textContent='';
 }catch(error){$('load-status').textContent=`案例未加载：${error.message}。请通过 README 下载本地版本。`;}
+
+function seek(i){
+  $('time').value=Math.max(0,Math.min(data.points.length-1,i));
+  draw();
+}
+function chartIfVisible(){if($('chart').clientWidth)draw()}
+function chart(diff,index){
+  const svg=$('chart'),width=Math.max(310,svg.clientWidth),n=data.points.length;
+  svg.setAttribute('viewBox',`0 0 ${width} 310`);
+  svg.replaceChildren();
+  const paint=(tag,attrs,text)=>{
+    const el=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+    if(text!==undefined)el.textContent=text;
+    svg.append(el);
+  };
+  const max=Math.ceil(Math.max(...data.points.flatMap((p,i)=>[p.actual_kw,p.forecast_kw,diff.points[i].a.grid_kw,diff.points[i].b.grid_kw]))/40)*40||40;
+  const x=i=>50+i/(n-1)*(width-70),y=v=>193-v/max*174;
+  const label=(i,j,t)=>paint('text',{x:i,y:j,'font-size':12,'text-anchor':'middle',fill:'#415a73'},t);
+  for(let k=0;k<=4;k++){
+    const h=y(k*max/4);
+    paint('line',{x1:50,x2:x(n-1),y1:h,y2:h,stroke:'#dbe3ec'});
+    label(23,h+4,k*max/4);
+  }
+  for(const i of [0,24,48,72,95])label(x(i),214,data.points[i].timestamp.slice(11,16));
+  const lines=[
+    [i=>data.points[i].actual_kw,'#6784a6','0',1.5],
+    [i=>data.points[i].forecast_kw,'#966327','3 4',1.8],
+    [i=>diff.points[i].a.grid_kw,'#006e6d','0',3],
+    [i=>diff.points[i].b.grid_kw,'#7940a1','6 4',2]
+  ];
+  for(const [value,stroke,dash,w] of lines){
+    paint('polyline',{points:data.points.map((_,i)=>[x(i),y(value(i))].join(',')).join(' '),fill:'none',stroke,'stroke-dasharray':dash,'stroke-width':w});
+  }
+  const extent=Math.max(...diff.points.map(p=>Math.abs(p.cost)),.01);
+  const bar=Math.max(1,(width-70)/(n-1)*.76);
+  paint('line',{x1:50,x2:x(n-1),y1:264,y2:264,stroke:'#8192a3'});
+  label(23,242,'+'+format(extent,1));label(23,293,'−'+format(extent,1));
+  diff.points.forEach((p,i)=>{
+    const h=p.cost/extent*34;
+    paint('rect',{x:x(i)-bar/2,y:264-Math.max(0,h),height:Math.abs(h),width:bar,fill:h>0?'#ac5120':'#007363'});
+  });
+  paint('line',{x1:x(index),x2:x(index),y1:10,y2:302,stroke:'#223954','stroke-dasharray':'4 3'});
+  for(const [value,stroke] of lines.slice(2))paint('circle',{cx:x(index),cy:y(value(index)),r:4,fill:'white',stroke,'stroke-width':2});
+}
