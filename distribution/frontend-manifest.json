@@ -1,10 +1,11 @@
 {
   "archive": "frontend-3.1.1-open.zip",
-  "sha256": "102c04d187db9ed55aa3bbe9ec758f573cd121b6d5d81a9306a290047b9488d5",
-  "bytes": 104677,
+  "sha256": "7c512a796622631909dde8676f7e6bb8a8b14c968c323ca650dd87c68af06999",
+  "bytes": 106087,
   "source": "product/frontend",
   "buildCommand": "npm ci && npm run build; add licenses/javascript/THIRD_PARTY_NOTICES.md as THIRD_PARTY_NOTICES.txt",
   "node": "24.15.0",
   "sourceMapsIncluded": false,
-  "secretsIncluded": false
+  "secretsIncluded": false,
+  "sharedSource": "pages/receipt.mjs"
 }

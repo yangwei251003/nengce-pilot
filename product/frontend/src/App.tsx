@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+import { receipt } from '../../../pages/receipt.mjs';
 import { useEffect, useState } from 'react';
 import type { Citation, Config } from './types';
 import { statusLabel } from './api';
@@ -26,6 +28,14 @@ const navigation: {
 ];
 export default function App() {
     const w = useWorkspace();
+  const snapshot = useRef<HTMLDivElement>(null);
+  const refreshSnapshot = useRef<ReturnType<typeof receipt> | null>(null);
+  useEffect(() => {
+    if (snapshot.current && !refreshSnapshot.current) {
+      refreshSnapshot.current = receipt(snapshot.current, 'nengce.local.snapshot.1');
+    }
+    refreshSnapshot.current?.(w.result);
+  }, [w.result]);
     const [drawer, setDrawer] = useState<'parameters' | 'assistant' | 'evidence' | null>(null);
     const [focus, setFocus] = useState<Citation | null>(null);
     const displayedDataset = w.result && w.page !== 'datasets' ? w.frozenDataset : w.dataset;
@@ -124,6 +134,7 @@ export default function App() {
         <Button variant="secondary" onClick={() => void w.start()}>重新运行当前草稿</Button>
         </div>
         </Notice>}
+      <div ref={snapshot} />
       {w.loading ? <div className="boot-state" role="status">
         <span className="spinner"/>正在连接本机服务，读取真实数据与运行记录…</div> : !w.config ? (
         <section className="offline-panel" aria-labelledby="offline-title">

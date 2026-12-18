@@ -1,3 +1,5 @@
+import {receipt} from './receipt.mjs'
+const saveCase = receipt(document.querySelector('#public-receipt'),'nengce.public.snapshot.1')
 import {compareDay,clipNote} from './delta.mjs';
 const $=id=>document.getElementById(id);
 const format=(value,digits=2)=>typeof value==='number'&&Number.isFinite(value)?value.toLocaleString('zh-CN',{maximumFractionDigits:digits,minimumFractionDigits:digits}):'—';
@@ -42,6 +44,7 @@ function draw(){
 try{
   const response=await fetch(new URL('./case.json',import.meta.url));if(!response.ok)throw Error('公开案例文件暂不可读');data=await response.json();
   if(data.mode!=='read-only-precomputed-public-case'||data.dataset.public_data!==true)throw Error('案例身份未通过公开边界检查');
+  saveCase(data);
   $('dataset-name').textContent=data.dataset.name;$('period').textContent=`${data.summary.period_start.slice(0,10)} · 历史单日回放`;
   $('interval').textContent=`原生 ${data.dataset.interval_minutes} 分钟 · ${data.points.length} 时段`;
   $('time').max=data.points.length-1;
